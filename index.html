@@ -1,0 +1,631 @@
+<!doctype html>
+<html lang="mn">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Бодит Могойжимс (Уудам талбайтай)</title>
+    <style>
+      body {
+        background-color: #0b0e14;
+        color: #fff;
+        font-family: "Segoe UI", Roboto, sans-serif;
+        margin: 0;
+        padding: 0;
+        overflow: hidden;
+        user-select: none;
+      }
+
+      #ui {
+        position: absolute;
+        top: 20px;
+        left: 20px;
+        background: rgba(22, 27, 34, 0.85);
+        padding: 15px 25px;
+        border-radius: 15px;
+        border: 1px solid #308bf2;
+        z-index: 10;
+        pointer-events: none;
+        box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+      }
+
+      .stat {
+        font-size: 1.1rem;
+        font-weight: bold;
+        margin: 5px 0;
+      }
+      #score {
+        color: #58a6ff;
+        font-size: 1.4rem;
+      }
+      #high-score {
+        color: #56d364;
+      }
+
+      #leaderboard {
+        position: absolute;
+        top: 20px;
+        right: 20px;
+        background: rgba(22, 27, 34, 0.85);
+        padding: 15px 20px;
+        border-radius: 15px;
+        border: 1px solid #f2588c;
+        width: 180px;
+        z-index: 10;
+        font-size: 0.9rem;
+        box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+      }
+      #leaderboard h3 {
+        margin: 0 0 10px 0;
+        color: #f2588c;
+        text-align: center;
+      }
+      .leader-item {
+        display: flex;
+        justify-content: space-between;
+        margin: 4px 0;
+      }
+
+      canvas {
+        display: block;
+      }
+
+      #overlay {
+        position: absolute;
+        top: 0;
+        left: 0;
+        width: 100vw;
+        height: 100vh;
+        background: rgba(13, 17, 23, 0.95);
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        z-index: 20;
+      }
+
+      h1 {
+        font-size: 3rem;
+        color: #58a6ff;
+        text-shadow: 0 0 20px rgba(88, 166, 255, 0.4);
+        margin-bottom: 10px;
+      }
+
+      p {
+        color: #8b949e;
+        font-size: 1.1rem;
+        margin-bottom: 25px;
+      }
+
+      button {
+        background: linear-gradient(45deg, #1f6feb, #388bfd);
+        color: white;
+        border: none;
+        padding: 15px 45px;
+        font-size: 1.2rem;
+        font-weight: bold;
+        border-radius: 30px;
+        cursor: pointer;
+        box-shadow: 0 5px 15px rgba(56, 139, 253, 0.3);
+        transition: all 0.2s ease;
+      }
+
+      button:hover {
+        transform: scale(1.05);
+        box-shadow: 0 8px 25px rgba(56, 139, 253, 0.5);
+      }
+
+      .hint {
+        margin-top: 15px;
+        font-size: 1rem;
+        color: #58a6ff;
+        background: rgba(88, 166, 255, 0.1);
+        padding: 5px 15px;
+        border-radius: 10px;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="ui">
+      <div class="stat">Урт: <span id="score">0</span></div>
+      <div class="stat">Дээд амжилт: <span id="high-score">0</span></div>
+    </div>
+
+    <div id="leaderboard">
+      <h3>ТОП МОГОЙНУУД</h3>
+      <div id="leader-list"></div>
+    </div>
+
+    <div id="overlay">
+      <h1>БОДИТ МОГОЙЖИМС</h1>
+      <p>W, A, S, D товчлууруудаар могойгоо жолоодоорой!</p>
+      <div class="hint">W (Дээш) | A (Зүүн) | S (Доош) | D (Баруун)</div>
+      <br />
+      <button onclick="startGame()">Тоглох</button>
+    </div>
+
+    <canvas id="gameCanvas"></canvas>
+
+    <script>
+      const canvas = document.getElementById("gameCanvas");
+      const ctx = canvas.getContext("2d");
+      const scoreDisplay = document.getElementById("score");
+      const highScoreDisplay = document.getElementById("high-score");
+      const leaderList = document.getElementById("leader-list");
+      const overlay = document.getElementById("overlay");
+
+      // ТОГЛООМНЫ ТАЛБАЙН ХЭМЖЭЭ (Эндээс хэмжээг дуртай аргаараа томсгож болно)
+      const WORLD_WIDTH = 3000;
+      const WORLD_HEIGHT = 2000;
+
+      // Камерын байршил
+      let camera = { x: 0, y: 0 };
+
+      let score = 0;
+      let highScore = localStorage.getItem("snakeWASDHighScore") || 0;
+      highScoreDisplay.textContent = highScore;
+
+      let snake = [];
+      let snakeLength = 25;
+      const baseRadius = 13;
+      const playerSpeed = 3.5;
+      const segmentSpacing = 5;
+
+      let playerAngle = 0;
+      let targetAngle = 0;
+      const turnSpeed = 0.08;
+
+      let keys = {};
+      let fruits = [];
+      let bots = [];
+      let isPlaying = false;
+
+      // Талбай томорсон тул жимс болон ботуудын тоог нэмэв
+      const totalFruits = 200;
+      const totalBots = 15;
+      const botNames = [
+        "Анаконда 🐍",
+        "Кобра 👑",
+        "Питон 🖤",
+        "Вайпер ⚡",
+        "Мамба 💀",
+        "Тайпан 🦂",
+        "Нага 🔱",
+      ];
+
+      function resizeCanvas() {
+        canvas.width = window.innerWidth;
+        canvas.height = window.innerHeight;
+      }
+      window.addEventListener("resize", resizeCanvas);
+      resizeCanvas();
+
+      window.addEventListener("keydown", (e) => {
+        keys[e.key.toLowerCase()] = true;
+      });
+      window.addEventListener("keyup", (e) => {
+        keys[e.key.toLowerCase()] = false;
+      });
+
+      function startGame() {
+        overlay.style.display = "none";
+        score = 0;
+        snakeLength = 25;
+        scoreDisplay.textContent = score;
+        playerAngle = 0;
+        targetAngle = 0;
+
+        snake = [];
+        // Талбайн голд эхлүүлнэ
+        let startX = WORLD_WIDTH / 2;
+        let startY = WORLD_HEIGHT / 2;
+
+        for (let i = 0; i < snakeLength * segmentSpacing; i++) {
+          snake.push({ x: startX - i, y: startY, angle: 0 });
+        }
+
+        fruits = [];
+        for (let i = 0; i < totalFruits; i++) createFruit();
+
+        bots = [];
+        for (let i = 0; i < totalBots; i++) spawnBot();
+
+        isPlaying = true;
+        gameLoop();
+      }
+
+      function createFruit(
+        customX = null,
+        customY = null,
+        customRadius = null,
+        customColor = null,
+      ) {
+        const colors = [
+          "#ff4757",
+          "#ff6b81",
+          "#2ed573",
+          "#1e90ff",
+          "#ffa502",
+          "#eccc68",
+          "#95afc0",
+        ];
+        fruits.push({
+          x: customX !== null ? customX : Math.random() * WORLD_WIDTH,
+          y: customY !== null ? customY : Math.random() * WORLD_HEIGHT,
+          radius: customRadius !== null ? customRadius : Math.random() * 5 + 4,
+          color:
+            customColor !== null
+              ? customColor
+              : colors[Math.floor(Math.random() * colors.length)],
+        });
+      }
+
+      function spawnBot() {
+        let botX = Math.random() * WORLD_WIDTH;
+        let botY = Math.random() * WORLD_HEIGHT;
+        let bLength = Math.floor(Math.random() * 30) + 20;
+        let botSegments = [];
+
+        for (let i = 0; i < bLength * segmentSpacing; i++) {
+          botSegments.push({ x: botX, y: botY, angle: 0 });
+        }
+
+        const botColors = [
+          { head: "#e84118", body: "#c23616" },
+          { head: "#4cd137", body: "#44bd32" },
+          { head: "#9c88ff", body: "#8c7ae6" },
+          { head: "#fbc531", body: "#e1b12c" },
+        ];
+        let colorPick = botColors[Math.floor(Math.random() * botColors.length)];
+
+        bots.push({
+          name: botNames[Math.floor(Math.random() * botNames.length)],
+          segments: botSegments,
+          length: bLength,
+          colors: colorPick,
+          speed: Math.random() * 0.8 + 2.2,
+          targetAngle: Math.random() * Math.PI * 2,
+          changeDirTimer: 0,
+        });
+      }
+
+      function explodeIntoFruits(segments, color) {
+        segments.forEach((seg, index) => {
+          if (index % (segmentSpacing * 2) === 0) {
+            createFruit(seg.x, seg.y, 7, color);
+          }
+        });
+      }
+
+      function drawRealisticSnake(
+        segments,
+        len,
+        headColor,
+        bodyColor,
+        isPlayer = false,
+      ) {
+        for (let i = len - 1; i >= 0; i--) {
+          let segIndex = i * segmentSpacing;
+          if (segIndex >= segments.length) continue;
+
+          let seg = segments[segIndex];
+
+          // Камерын харьцангуй байршлыг тооцоолох
+          let screenX = seg.x - camera.x;
+          let screenY = seg.y - camera.y;
+
+          let sizeRatio = 1 - (i / len) * 0.6;
+          let r = baseRadius * sizeRatio;
+
+          ctx.beginPath();
+          ctx.arc(screenX, screenY, r, 0, Math.PI * 2);
+
+          let gradient = ctx.createRadialGradient(
+            screenX - r / 3,
+            screenY - r / 3,
+            r / 5,
+            screenX,
+            screenY,
+            r,
+          );
+          if (isPlayer) {
+            gradient.addColorStop(0, `hsl(${(200 + i * 4) % 360}, 100%, 65%)`);
+            gradient.addColorStop(1, `hsl(${(200 + i * 4) % 360}, 100%, 35%)`);
+          } else {
+            gradient.addColorStop(0, headColor);
+            gradient.addColorStop(1, bodyColor);
+          }
+
+          ctx.fillStyle = gradient;
+          ctx.fill();
+        }
+
+        // ТОЛГОЙ БА НҮД
+        let head = segments[0];
+        let headScreenX = head.x - camera.x;
+        let headScreenY = head.y - camera.y;
+
+        ctx.beginPath();
+        ctx.arc(headScreenX, headScreenY, baseRadius, 0, Math.PI * 2);
+        ctx.fillStyle = isPlayer ? "#58a6ff" : headColor;
+        ctx.fill();
+
+        let eyeOffset = 6;
+        let eyeRadius = 3.5;
+        let pupilRadius = 1.5;
+        let currentAngle = isPlayer ? playerAngle : head.angle;
+
+        // Зүүн нүд
+        let leftEyeX = headScreenX + Math.cos(currentAngle - 0.5) * eyeOffset;
+        let leftEyeY = headScreenY + Math.sin(currentAngle - 0.5) * eyeOffset;
+        ctx.beginPath();
+        ctx.arc(leftEyeX, leftEyeY, eyeRadius, 0, Math.PI * 2);
+        ctx.fillStyle = "#fff";
+        ctx.fill();
+        ctx.beginPath();
+        ctx.arc(
+          leftEyeX + Math.cos(currentAngle) * 1,
+          leftEyeY + Math.sin(currentAngle) * 1,
+          pupilRadius,
+          0,
+          Math.PI * 2,
+        );
+        ctx.fillStyle = "#000";
+        ctx.fill();
+
+        // Баруун нүд
+        let rightEyeX = headScreenX + Math.cos(currentAngle + 0.5) * eyeOffset;
+        let rightEyeY = headScreenY + Math.sin(currentAngle + 0.5) * eyeOffset;
+        ctx.beginPath();
+        ctx.arc(rightEyeX, rightEyeY, eyeRadius, 0, Math.PI * 2);
+        ctx.fillStyle = "#fff";
+        ctx.fill();
+        ctx.beginPath();
+        ctx.arc(
+          rightEyeX + Math.cos(currentAngle) * 1,
+          rightEyeY + Math.sin(currentAngle) * 1,
+          pupilRadius,
+          0,
+          Math.PI * 2,
+        );
+        ctx.fillStyle = "#000";
+        ctx.fill();
+      }
+
+      function moveSegments(segments, headX, headY, angle, maxLen) {
+        segments.unshift({ x: headX, y: headY, angle: angle });
+        while (segments.length > maxLen * segmentSpacing) {
+          segments.pop();
+        }
+      }
+
+      function gameLoop() {
+        if (!isPlaying) return;
+
+        // Камерын байршлыг тоглогчийн толгой дээр төвлөрүүлнэ
+        camera.x = snake[0].x - canvas.width / 2;
+        camera.y = snake[0].y - canvas.height / 2;
+
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+        // Арын дэвсгэр тор болон хилийг зурах
+        drawGrid();
+        drawWorldBounds();
+
+        // 1. ЖИМСНИЙ ЛОГИК
+        fruits.forEach((fruit, fIndex) => {
+          let screenX = fruit.x - camera.x;
+          let screenY = fruit.y - camera.y;
+
+          // Зөвхөн дэлгэцэнд харагдаж буй жимсийг зурж хурдыг нэмэгдүүлнэ
+          if (
+            screenX >= -20 &&
+            screenX <= canvas.width + 20 &&
+            screenY >= -20 &&
+            screenY <= canvas.height + 20
+          ) {
+            ctx.beginPath();
+            ctx.arc(screenX, screenY, fruit.radius, 0, Math.PI * 2);
+            ctx.fillStyle = fruit.color;
+            ctx.shadowBlur = 8;
+            ctx.shadowColor = fruit.color;
+            ctx.fill();
+            ctx.shadowBlur = 0;
+          }
+
+          let pDx = snake[0].x - fruit.x;
+          let pDy = snake[0].y - fruit.y;
+          if (Math.sqrt(pDx * pDx + pDy * pDy) < baseRadius + fruit.radius) {
+            score += Math.round(fruit.radius);
+            scoreDisplay.textContent = score;
+            snakeLength += 1;
+            fruits.splice(fIndex, 1);
+            createFruit();
+            return;
+          }
+
+          bots.forEach((bot) => {
+            let bDx = bot.segments[0].x - fruit.x;
+            let bDy = bot.segments[0].y - fruit.y;
+            if (Math.sqrt(bDx * bDx + bDy * bDy) < baseRadius + fruit.radius) {
+              bot.length += 1;
+              fruits.splice(fIndex, 1);
+              createFruit();
+            }
+          });
+        });
+
+        // 2. БОТУУДЫН ХӨДӨЛГӨӨН
+        bots.forEach((bot, bIndex) => {
+          let bHead = bot.segments[0];
+
+          bot.changeDirTimer--;
+          if (bot.changeDirTimer <= 0) {
+            bot.targetAngle = Math.random() * Math.PI * 2;
+            bot.changeDirTimer = Math.floor(Math.random() * 120) + 60;
+          }
+
+          let nHeadX = bHead.x + Math.cos(bot.targetAngle) * bot.speed;
+          let nHeadY = bHead.y + Math.sin(bot.targetAngle) * bot.speed;
+
+          // Ботууд хана мөргөхөөс сэргийлэх
+          if (
+            nHeadX < 50 ||
+            nHeadX > WORLD_WIDTH - 50 ||
+            nHeadY < 50 ||
+            nHeadY > WORLD_HEIGHT - 50
+          ) {
+            bot.targetAngle += Math.PI;
+            bot.changeDirTimer = 40;
+          }
+
+          moveSegments(
+            bot.segments,
+            nHeadX,
+            nHeadY,
+            bot.targetAngle,
+            bot.length,
+          );
+          drawRealisticSnake(
+            bot.segments,
+            bot.length,
+            bot.colors.head,
+            bot.colors.body,
+            false,
+          );
+
+          // Ботын нэрийг зурах
+          ctx.fillStyle = "#8b949e";
+          ctx.font = "bold 11px sans-serif";
+          ctx.fillText(
+            bot.name,
+            bHead.x - camera.x - 25,
+            bHead.y - camera.y - 20,
+          );
+
+          // Бот тоглогчийг мөргөж үхэх эсэх
+          for (let j = 0; j < snake.length; j += segmentSpacing) {
+            let dx = bHead.x - snake[j].x;
+            let dy = bHead.y - snake[j].y;
+            if (Math.sqrt(dx * dx + dy * dy) < baseRadius * 1.4) {
+              explodeIntoFruits(bot.segments, bot.colors.body);
+              bots.splice(bIndex, 1);
+              spawnBot();
+              return;
+            }
+          }
+        });
+
+        // 3. ТОГЛОГЧИЙН WASD УДИРДЛАГА
+        if (keys["w"] || keys["ц"]) targetAngle = -Math.PI / 2;
+        if (keys["s"] || keys["ы"]) targetAngle = Math.PI / 2;
+        if (keys["a"] || keys["ф"]) targetAngle = Math.PI;
+        if (keys["d"] || keys["в"]) targetAngle = 0;
+
+        let angleDiff = targetAngle - playerAngle;
+        angleDiff = Math.atan2(Math.sin(angleDiff), Math.cos(angleDiff));
+        playerAngle += angleDiff * turnSpeed;
+
+        let head = snake[0];
+        let nHeadX = head.x + Math.cos(playerAngle) * playerSpeed;
+        let nHeadY = head.y + Math.sin(playerAngle) * playerSpeed;
+
+        moveSegments(snake, nHeadX, nHeadY, playerAngle, snakeLength);
+        drawRealisticSnake(snake, snakeLength, "#58a6ff", "#1f6feb", true);
+
+        // Тоглогч ботуудыг мөргөх (Үхэх)
+        bots.forEach((bot) => {
+          for (let i = 0; i < bot.segments.length; i += segmentSpacing) {
+            let dx = snake[0].x - bot.segments[i].x;
+            let dy = snake[0].y - bot.segments[i].y;
+            if (Math.sqrt(dx * dx + dy * dy) < baseRadius * 1.4) {
+              gameOver();
+              return;
+            }
+          }
+        });
+
+        // Том талбайн гадна гарвал үхнэ (Хана мөргөх)
+        if (
+          snake[0].x < 0 ||
+          snake[0].x > WORLD_WIDTH ||
+          snake[0].y < 0 ||
+          snake[0].y > WORLD_HEIGHT
+        ) {
+          gameOver();
+          return;
+        }
+
+        updateLeaderboard();
+        requestAnimationFrame(gameLoop);
+      }
+
+      // Камер дагаж хөдлөх тор зураас
+      function drawGrid() {
+        ctx.strokeStyle = "#161b22";
+        ctx.lineWidth = 1;
+        const gridSize = 60;
+
+        // Эхлэх болон дуусах цэгийг камертай уялдуулна
+        let startX = Math.floor(camera.x / gridSize) * gridSize;
+        let startY = Math.floor(camera.y / gridSize) * gridSize;
+
+        for (
+          let x = startX;
+          x < startX + canvas.width + gridSize;
+          x += gridSize
+        ) {
+          ctx.beginPath();
+          ctx.moveTo(x - camera.x, 0);
+          ctx.lineTo(x - camera.x, canvas.height);
+          ctx.stroke();
+        }
+        for (
+          let y = startY;
+          y < startY + canvas.height + gridSize;
+          y += gridSize
+        ) {
+          ctx.beginPath();
+          ctx.moveTo(0, y - camera.y);
+          ctx.lineTo(canvas.width, y - camera.y);
+          ctx.stroke();
+        }
+      }
+
+      // Тоглоомын ертөнцийн улаан өнгийн хилийн шугам
+      function drawWorldBounds() {
+        ctx.strokeStyle = "#ff4757";
+        ctx.lineWidth = 5;
+        ctx.strokeRect(0 - camera.x, 0 - camera.y, WORLD_WIDTH, WORLD_HEIGHT);
+      }
+
+      function updateLeaderboard() {
+        let list = [{ name: "Та 👑", len: snakeLength }];
+        bots.forEach((b) => list.push({ name: b.name, len: b.length }));
+        list.sort((a, b) => b.len - a.len);
+
+        leaderList.innerHTML = "";
+        list.slice(0, 5).forEach((item, index) => {
+          leaderList.innerHTML += `
+            <div class="leader-item">
+                <span>${index + 1}. ${item.name}</span>
+                <strong>${item.len}</strong>
+            </div>`;
+        });
+      }
+
+      function gameOver() {
+        isPlaying = false;
+        explodeIntoFruits(snake, "#1f6feb");
+        if (score > highScore) {
+          highScore = score;
+          localStorage.setItem("snakeWASDHighScore", highScore);
+          highScoreDisplay.textContent = highScore;
+        }
+        document.querySelector("#overlay h1").textContent = "Тоглоом дууслаа!";
+        document.querySelector("#overlay p").innerHTML =
+          `Таны урт: <span style="color:#58a6ff; font-size:1.5rem">${snakeLength}</span>`;
+        overlay.style.display = "flex";
+      }
+    </script>
+  </body>
+</html>
